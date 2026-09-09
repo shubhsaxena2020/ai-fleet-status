@@ -163,7 +163,7 @@ describe('AFS-04: session identity must not collapse two Unix invocations sharin
     assert.equal(sessionId('local', 'claude', 123, null, 'p42:ab12', null, 1700000000000), a, 'startMs tier takes precedence over fp: tier');
   });
 
-  test('AFS-04 #17: real Linux /proc starttime is embedded into a live session id (not mocked)', { skip: process.platform === 'darwin' ? 'no /proc on macOS' : false }, () => {
+  test('AFS-04 #17: real Linux /proc starttime is embedded into a live session id (not mocked)', { skip: process.platform !== 'linux' ? 'Linux-only /proc starttime check' : false }, () => {
     // The two unit tests above mock estimateUnixStartTimeMs; this one exercises the
     // REAL helper against a genuine running process on Linux, proving the st<ms>
     // segment is produced end-to-end through buildFleet (not just in isolation).

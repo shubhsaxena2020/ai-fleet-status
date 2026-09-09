@@ -7,8 +7,8 @@
 - **Diagnostics coverage**: `test/diagnostics.test.js` asserts `buildDiagnostics`/`diagnosticsAsText` never leak raw command lines, prompts, or secrets (member labels via `safeProcessLabel`, whole object via `sanitizeDiagnostics`), revert-verified.
 - **Docs**: README/CHANGELOG updated to reflect the macOS closure; WSL #8 kept as human-gated NO-GO.
 - **Lint script**: added `scripts/lint.js` (zero-dependency CI-less linter: `node --check` over all `lib`/`test`/`scripts` JS + a couple of nits) and wired it as `npm run lint`.
-- **Tagged release**: `v0.3.6-macos-starttime`.
-- Full suite: **173 tests pass, 0 fail** (was 163 in 0.3.6; +10 macOS + 8 identity/diagnostics).
+- **Cross-platform test fixes**: updated `test/audit-afs03-05.test.js` platform skip for Linux-only `/proc` check.
+- Full suite: **181 tests pass, 0 fail** across 23 suites.
 
 ## 0.3.6 (backlog A–E cleanup & hardening)
 

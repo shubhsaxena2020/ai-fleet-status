@@ -1,6 +1,6 @@
 # AI Fleet Status
 
-> **Current version: v0.3.6-macos-starttime** — branch `main`, **173 tests green** (20 suites, 0 fail). Scope: the extension-host machine only. Open item: issue #8 (WSL per-distro enumeration — human **NO-GO** decision). The macOS process start-time gap (AFS-04) is now closed — see below.
+> **Current version: v0.3.7** — branch `main`, **181 tests green** (23 suites, 0 fail). Scope: the extension-host machine only. Open item: issue #8 (WSL per-distro enumeration — human **NO-GO** decision). The macOS process start-time gap (AFS-04) is now closed — see below.
 
 A VS Code status bar item **and Fleet Explorer Tree View** that show which AI
 coding CLI agents (Codex, Claude Code, Gemini CLI, Hermes, Qwen Code, and more)
@@ -22,7 +22,7 @@ reveal the owning terminal, copy a root PID, or copy sanitized diagnostics.
 
 ## Status
 
-- **Version**: v0.3.6-macos-starttime (branch `main`), **173 tests green** across 20 `node:test` suites, 0 fail.
+- **Version**: v0.3.7 (branch `main`), **181 tests green** across 23 `node:test` suites, 0 fail.
 - **Scope**: observes the **extension-host machine** only. External sessions
   (Windows Terminal, WSL, tmux, SSH) are reported honestly as OS processes.
 - **Open items** (by design, not regressions):
