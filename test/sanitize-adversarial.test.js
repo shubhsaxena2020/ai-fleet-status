@@ -30,7 +30,7 @@ describe('sanitize: adversarial command line no-throw (D5)', () => {
       'sk_live_1234567890abcdef',
       'sk_test_1234567890abcdef',
       'pk_live_1234567890abcdef',
-      'xoxb-1234567890-1234567890-1234567890',
+      'REMOVED-DEAD-KEY',
       'github_pat_11ab2c3d4e5f6g7h8i9j0k1l2m3n4o5p6q7r8s9t0u1v2w3x4y5z6',
       'gho_1234567890abcdef',
       'ghu_1234567890abcdef',

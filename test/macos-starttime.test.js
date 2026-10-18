@@ -12,6 +12,7 @@
 
 const { test, describe } = require('node:test');
 const assert = require('node:assert/strict');
+const { execFileSync } = require('node:child_process');
 const { getMacOsProcessStartTime, getMacOsProcessStartTimeCore, parseLstart } = require('../lib/macos-starttime');
 const enumerate = require('../lib/enumerate');
 const { buildFleet, sessionId } = require('../lib/sessions');
@@ -31,12 +32,22 @@ describe('macOS start time: parseLstart (locale-pinned ps lstart)', () => {
   test('parses a C-locale lstart line into exact epoch ms', () => {
     // "Mon Aug 25 14:23:01 2026" -> Date.UTC(2026, 7, 25, 14, 23, 1)
     const ms = parseLstart('Mon Aug 25 14:23:01 2026');
-    assert.equal(ms, Date.UTC(2026, 7, 25, 14, 23, 1), 'epoch ms must match the parsed wall time');
+    assert.equal(ms, new Date(2026, 7, 25, 14, 23, 1).getTime(), 'epoch ms must match the local parsed wall time');
   });
 
   test('tolerates surrounding whitespace and no trailing newline', () => {
     const ms = parseLstart('  Tue Jan  6 00:00:00 1970  ');
-    assert.equal(ms, Date.UTC(1970, 0, 6, 0, 0, 0));
+    assert.equal(ms, new Date(1970, 0, 6, 0, 0, 0).getTime());
+  });
+
+  test('interprets ps wall time in the machine timezone', () => {
+    const script = "const {parseLstart}=require('./lib/macos-starttime'); process.stdout.write(String(parseLstart('Mon Aug 25 14:23:01 2026')))";
+    const actual = execFileSync(process.execPath, ['-e', script], {
+      cwd: require('node:path').resolve(__dirname, '..'),
+      env: { ...process.env, TZ: 'America/Los_Angeles' },
+      encoding: 'utf8'
+    });
+    assert.equal(Number(actual), Date.UTC(2026, 7, 25, 21, 23, 1));
   });
 
   test('returns null on unparseable / empty input (fail-closed, no throw)', () => {
@@ -61,7 +72,7 @@ describe('macOS start time: getMacOsProcessStartTime', () => {
     // removed/regressed, this returns null and the assertion fails.
     const fakeSpawn = () => Buffer.from('Mon Aug 25 14:23:01 2026\n');
     const ms = getMacOsProcessStartTimeCore(123, fakeSpawn);
-    assert.equal(ms, Date.UTC(2026, 7, 25, 14, 23, 1), 'injected ps lstart must parse to epoch ms');
+    assert.equal(ms, new Date(2026, 7, 25, 14, 23, 1).getTime(), 'injected ps lstart must parse to local epoch ms');
   });
 
   test('returns null when the injected spawn throws (process gone) — no throw', () => {
@@ -86,6 +97,7 @@ describe('macOS start time: wired into session-id tiebreaker (mirrors AFS-04 #17
       const fleet = buildFleet([new Process(123, 42, 'claude', 'claude', null, 'local')], [claudeDetector()]);
       const sid = fleet.sessions[0].id;
       assert.ok(sid.includes('st1700000000000'), `macOS start epoch must be embedded as st<ms>: ${sid}`);
+      assert.ok(fleet.sessions[0].startAgeMs >= 0, 'fallback start time must also populate session age');
     } finally {
       enumerate.getProcessStartTimeMs = real;
     }

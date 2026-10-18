@@ -642,6 +642,31 @@ test('redactSecrets redacts PEM private-key blocks', () => {
   assert.ok(!out.includes('MIIBVgIBADANBgkqhkiG9w0BAQEFA'), 'PEM body must be redacted');
 });
 
+// Regression: a one-word prompt/secret, or a secret inline as --flag=value,
+// used to survive untouched because safeProcessLabel always showed the first
+// two whitespace-split tokens verbatim. Found during the Codex/Hermes
+// fleet audit (2026-10-19).
+test('safeProcessLabel redacts a single-token prompt that looks like a secret', () => {
+  const label = safeProcessLabel('claude hunter2password');
+  assert.ok(!label.includes('hunter2password'), 'single-token value must not leak verbatim');
+  assert.ok(label.startsWith('claude'));
+});
+
+test('safeProcessLabel redacts an inline --flag=value secret', () => {
+  const label = safeProcessLabel('my-tool --key=custom_key_12345');
+  assert.ok(!label.includes('custom_key_12345'), 'inline flag value must not leak verbatim');
+  assert.ok(label.startsWith('my-tool'));
+});
+
+test('safeProcessLabel still shows a legitimate leading flag', () => {
+  // A leading `--flag` (no `=value`) is structural, not user data, so it is kept.
+  // A bare-word subcommand (e.g. "exec") is NOT distinguishable from a one-word
+  // prompt/secret, so it is now redacted too — a deliberate over-redaction
+  // trade-off the rest of this file already favors (see module header).
+  assert.equal(safeProcessLabel('claude --resume'), 'claude --resume');
+  assert.equal(safeProcessLabel('codex exec --skip-git-repo-check'), 'codex ‹prompt›');
+});
+
 test('safeProcessLabel redacts a bare credential URL and never leaks it', () => {
   const label = safeProcessLabel('postgresql://admin:s3cr3t@db.example.com/app');
   assert.ok(!label.includes('s3cr3t'));
@@ -889,6 +914,49 @@ test('AFS-01: detect() matches a scalar `interpreter` host', () => {
   assert.doesNotThrow(() => { result = detect(proc, det); });
   assert.ok(result, 'scalar `interpreter` host must still match');
   assert.equal(result.id, 'Y');
+});
+
+test('Hermes sessions expose sanitized 9router launch metadata from CLI arguments', () => {
+  const fleet = buildFleet([{
+    ProcessId: 8200, ParentProcessId: 1, Name: 'hermes',
+    CommandLine: 'hermes --provider 9router -m ag/claude-opus-4-6 --api-key hidden-secret'
+  }], compileTools());
+  assert.deepEqual(fleet.sessions[0].launchConfig, { provider: '9router', model: 'ag/claude-opus-4-6' });
+  assert.equal(JSON.stringify(fleet.sessions[0].launchConfig).includes('hidden-secret'), false);
+});
+
+test('reserved words used as flag values do not override invocation mode', () => {
+  const tools = compileTools();
+  for (const [name, commandLine, mode] of [
+    ['claude', 'claude -p mcp', 'delegated'],
+    ['hermes', 'hermes -z status', 'delegated']
+  ]) {
+    const match = detect({ Name: name, CommandLine: commandLine }, tools);
+    assert.ok(match, `${commandLine} remains a session`);
+    assert.equal(match.mode, mode);
+  }
+});
+
+test('redactSecrets masks Google OAuth ya29 access tokens', () => {
+  const token = 'ya29.A0ARrdaM_LWSO-uckLj7IJVNSfnUityT0Xj-UCCrGxFQdxmLiWuAosnAKMVQ2Z0LLqe';
+  assert.ok(!redactSecrets(token).includes(token));
+});
+
+test('bare Unix interpreter helpers are grouped into their parent session', () => {
+  const fleet = buildFleet([
+    { ProcessId: 8100, ParentProcessId: 1, Name: 'claude', CommandLine: 'claude' },
+    { ProcessId: 8101, ParentProcessId: 8100, Name: 'python3', CommandLine: 'python3 helper.py' }
+  ], compileTools());
+  const session = fleet.sessions.find((s) => s.rootPid === 8100);
+  assert.ok(session);
+  assert.equal(session.processCount, 2);
+});
+
+test('custom detector ignores empty interpreter fragments and accepts singular interpreter config', () => {
+  const { compileTools } = require('../lib/detect');
+  const detector = compileTools([{ name: 'Custom', processNames: ['custom'], interpreterHosted: [{ interpreter: ['node'], fragments: ['', 'custom-cli'] }] }]);
+  assert.equal(detect({ Name: 'node', CommandLine: 'node other.js' }, detector), null);
+  assert.ok(detect({ Name: 'node', CommandLine: 'node custom-cli' }, detector));
 });
 
 // AFS-01 (impact): one malformed custom tool entry must NOT abort detection for

@@ -59,6 +59,7 @@ class FleetTreeDataProvider {
         node.iconPath = new vscode.ThemeIcon('sync~spin');
         node.contextValue = 'aiFleetTool';
         node.tooltip = `${tool.displayName}: ${tool.sessions.length} session(s), ${procTotal} process(es)`;
+        node.accessibilityInformation = { label: `${tool.displayName}, ${tool.sessions.length} sessions, ${procTotal} processes` };
         // Carry the UNIQUE, STABLE tool id so child resolution is unambiguous
         // (AFS-02 family). Two configured tools can share a displayName (e.g. two
         // "Claude" entries); resolving children by label would make the SECOND node
@@ -74,6 +75,7 @@ class FleetTreeDataProvider {
         node.description = 'idle';
         node.iconPath = new vscode.ThemeIcon('circle-slash');
         node.contextValue = 'aiFleetToolIdle';
+        node.accessibilityInformation = { label: `${tool.displayName}, idle` };
         node.toolId = tool.id;
         nodes.push(node);
       }
@@ -99,6 +101,7 @@ class FleetTreeDataProvider {
         node.iconPath = new vscode.ThemeIcon('chevron-right');
         node.contextValue = 'aiFleetSession';
         node.tooltip = `${s.displayName} · ${s.mode} · confidence ${s.confidence}`;
+        node.accessibilityInformation = { label: `${s.displayName} ${s.mode} session, process ${s.rootPid}, ${s.processCount} processes` };
         // Carry the UNIQUE, STABLE session id on the node so member resolution is
         // unambiguous (AFS-02). Two sessions sharing a mode label must NOT resolve
         // to the first match via a prefix check on the mode string.
@@ -124,6 +127,7 @@ class FleetTreeDataProvider {
         node.iconPath = new vscode.ThemeIcon('circle-outline');
         node.contextValue = 'aiFleetProcess';
         node.tooltip = `PID ${m.pid} (sanitized command line)`;
+        node.accessibilityInformation = { label: `${m.name || 'process'}, process ${m.pid}` };
         return node;
       });
     }
@@ -165,7 +169,7 @@ class FleetTreeDataProvider {
 
 function activate(context) {
   const output = vscode.window.createOutputChannel('AI Fleet Status');
-  const statusItem = vscode.window.createStatusBarItem({ alignment: vscode.StatusBarAlignment.Right, id: 'aiFleetStatus.statusBar', priority: 100 });
+  const statusItem = vscode.window.createStatusBarItem('aiFleetStatus.statusBar', vscode.StatusBarAlignment.Right, 100);
   statusItem.command = 'aiFleetStatus.showDetails';
 
   const treeProvider = new FleetTreeDataProvider();
@@ -179,6 +183,7 @@ function activate(context) {
     lifecycle,
     lastResult: { fleet: null, checkedAt: null, error: null, lifecycle: null },
     pollInFlight: false,
+    refreshPending: false,
     pollTimer: null,
     currentChildren: new Set(),
     disposed: false,
@@ -279,25 +284,34 @@ function getEnableSessionNotifications() {
 // session ending generate a notification, so a noisy multi-agent environment does
 // not spam. We never claim a task "completed" or "succeeded" — only that a session
 // started or ended.
-function emitLifecycleNotifications(state, prevFirstSeen, nowFirstSeen, fleet) {
+//
+// wasEmpty/nowEmpty come from state.lifecycle.seen.size (live-session count)
+// before/after reconcile(), NOT a `lifecycle.firstSeen` property — SessionLifecycle
+// never exposed one, so this comparison previously always compared
+// undefined === undefined and never fired. See poll() for the before/after capture.
+function emitLifecycleNotifications(state, wasEmpty, nowEmpty, fleet) {
   if (!getEnableSessionNotifications()) {
     return;
   }
   if (state.disposed) {
     return;
   }
-  if (prevFirstSeen == null && nowFirstSeen != null) {
+  if (wasEmpty && !nowEmpty) {
     const sample = fleet.sessions[0];
     if (sample) {
       vscode.window.showInformationMessage(`${sample.displayName} session started.`);
     }
-  } else if (prevFirstSeen != null && nowFirstSeen == null) {
+  } else if (!wasEmpty && nowEmpty) {
     vscode.window.showInformationMessage('AI Fleet Status: fleet became idle (last AI session ended).');
   }
 }
 
 function schedulePoll(state, delayMs) {
   if (state.disposed) {
+    return;
+  }
+  if (state.pollInFlight && delayMs === 0) {
+    state.refreshPending = true;
     return;
   }
   if (state.pollTimer) {
@@ -342,11 +356,11 @@ async function poll(state) {
     if (getEnableTerminalCorrelation()) {
       applyTerminalCorrelation(state, fleet);
     }
-    const prevFirstSeen = state.lifecycle.firstSeen;
+    const wasEmpty = state.lifecycle.seen.size === 0;
     state.lifecycle.reconcile(fleet);
     state.pollLatencyMs = Date.now() - startedAt;
 
-    emitLifecycleNotifications(state, prevFirstSeen, state.lifecycle.firstSeen, fleet);
+    emitLifecycleNotifications(state, wasEmpty, state.lifecycle.seen.size === 0, fleet);
 
     state.lastResult = { fleet, checkedAt: new Date(), error: null, lifecycle: state.lifecycle };
     outputSafe(state, `poll ok in ${state.pollLatencyMs}ms — ${processes.length} candidate processes, ${fleet.toolCount} tool(s) active, ${fleet.sessionCount} session(s)`);
@@ -367,8 +381,16 @@ async function poll(state) {
   }
 
   if (!state.disposed) {
-    schedulePoll(state, nextDelayMs());
+    schedulePoll(state, consumeRefreshDelay(state));
   }
+}
+
+function consumeRefreshDelay(state) {
+  if (state.refreshPending) {
+    state.refreshPending = false;
+    return 0;
+  }
+  return nextDelayMs();
 }
 
 function buildGraph(processes) {
@@ -424,6 +446,7 @@ function refreshStatusBar(item, state) {
     item.text = '$(warning) AI: poll error';
     item.tooltip = buildErrorTooltip(state);
     item.backgroundColor = new vscode.ThemeColor('statusBarItem.warningBackground');
+    item.accessibilityInformation = { label: 'AI Fleet Status: poll error' };
     return;
   }
 
@@ -437,12 +460,14 @@ function refreshStatusBar(item, state) {
     item.show();
     item.text = '$(circle-slash) AI: idle';
     item.tooltip = buildTooltip(state);
+    item.accessibilityInformation = { label: 'AI Fleet Status: idle' };
     return;
   }
 
   item.show();
   item.text = summarizeStatusBar(fleet);
   item.tooltip = buildTooltip(state);
+  item.accessibilityInformation = { label: `AI Fleet Status: ${fleet.sessionCount} sessions across ${fleet.toolCount} tools` };
 }
 
 function buildTooltip(state) {
@@ -627,6 +652,10 @@ async function revealTerminal(termMeta) {
   if (!termMeta) {
     return;
   }
+  if (termMeta.terminal && typeof termMeta.terminal.show === 'function') {
+    termMeta.terminal.show();
+    return;
+  }
   await revealTerminalByName(termMeta.name);
 }
 
@@ -686,5 +715,5 @@ function deactivate() {}
 module.exports = {
   activate,
   deactivate,
-  _internal: { summarizeStatusBar, buildTooltip, emptyFleet, detectScope }
+  _internal: { FleetTreeDataProvider, summarizeStatusBar, buildTooltip, emptyFleet, detectScope, schedulePoll, consumeRefreshDelay }
 };

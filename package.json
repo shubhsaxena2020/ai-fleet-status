@@ -90,7 +90,7 @@
         "aiFleetStatus.tools": {
           "type": "array",
           "scope": "machine",
-          "markdownDescription": "AI CLI tools to detect. Each entry matches either a direct process name (native binary) or a `node`/`node.exe` process whose command line contains one of `nodeIdentityFragments` (npm-shim installs). Replaces the built-in default list entirely when set — copy the defaults from the README if you just want to add one tool.",
+          "markdownDescription": "AI CLI tools to detect. Each entry matches either a direct process name (native binary) or a `node`/`node.exe` process whose command line contains one of `nodeIdentityFragments` (npm-shim installs). Replaces the built-in default list entirely when set — copy the defaults from the README if you just want to add one tool.\n\nExample: `[{\"name\":\"Claude Code\",\"processNames\":[\"claude.exe\",\"claude\"],\"delegatedFlags\":[\"-p\",\"--print\"]}]`.",
           "default": [
             {
               "name": "Codex",
@@ -345,6 +345,30 @@
               "delegatedFlags": [
                 "chat"
               ]
+            },
+            {
+              "name": "Aider",
+              "processNames": ["aider.exe", "aider"],
+              "nodeIdentityFragments": ["aider"],
+              "delegatedFlags": ["-m", "--message"]
+            },
+            {
+              "name": "Amp",
+              "processNames": ["amp.exe", "amp"],
+              "delegatedFlags": ["-p", "--print", "--json"],
+              "resumeSubcommands": ["-c", "--continue"]
+            },
+            {
+              "name": "Crush",
+              "processNames": ["crush.exe", "crush"],
+              "delegatedFlags": ["-p", "--prompt", "--print"],
+              "resumeSubcommands": ["--continue", "-c"]
+            },
+            {
+              "name": "GitHub Copilot CLI",
+              "processNames": ["copilot.exe", "copilot"],
+              "delegatedFlags": ["-p", "--prompt", "--chat"],
+              "resumeSubcommands": ["--continue", "-c"]
             }
           ],
           "items": {

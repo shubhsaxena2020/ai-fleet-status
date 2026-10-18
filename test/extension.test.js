@@ -11,6 +11,7 @@ const path = require('path');
 const subscriptions = [];
 let statusText = null;
 let treeRefreshCount = 0;
+let statusBarArgs = null;
 
 function makeEmitter() {
   const map = new Map();
@@ -23,10 +24,10 @@ function makeEmitter() {
 const fakeVscode = {
   window: {
     createOutputChannel: () => ({ appendLine() {}, show() {}, dispose() {} }),
-    createStatusBarItem: () => ({
+    createStatusBarItem: (...args) => { statusBarArgs = args; return ({
       text: '', tooltip: '', command: '', backgroundColor: undefined,
       show() {}, hide() {}, dispose() {}
-    }),
+    }); },
     createTreeView: (id, opts) => ({
       id, view: opts.treeDataProvider,
       reveal() { return Promise.resolve(); }, dispose() {}
@@ -77,6 +78,9 @@ const ext = require('../extension.js');
 async function main() {
   const context = { subscriptions, extensionMode: 1, extensionPath: __dirname };
   ext.activate(context);
+  if (JSON.stringify(statusBarArgs) !== JSON.stringify(['aiFleetStatus.statusBar', fakeVscode.StatusBarAlignment.Right, 100])) {
+    throw new Error('createStatusBarItem must use the supported id/alignment/priority overload');
+  }
 
   // Give the first poll (schedulePoll uses setTimeout 0) a chance to run.
   await new Promise((r) => setTimeout(r, 400));

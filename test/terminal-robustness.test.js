@@ -50,4 +50,11 @@ describe('terminal: correlate robustness (C4)', () => {
     assert.ok(result);
     assert.equal(result.name, 'Terminal 1');
   });
+
+  test('same-named terminals retain their distinct terminal identity', async () => {
+    const first = { name: 'PowerShell', processId: Promise.resolve(100), exitStatus: undefined };
+    const second = { name: 'PowerShell', processId: Promise.resolve(101), exitStatus: undefined };
+    await correlator.refresh([first, second]);
+    assert.equal(correlator.correlate(graph, 101).terminal, second);
+  });
 });
