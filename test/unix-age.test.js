@@ -68,7 +68,7 @@ test('buildFleet on Unix yields a non-null startAgeMs when a start time is estim
 test('buildFleet still yields startAgeMs null when no creation time is available (macOS / unreadable /proc)', () => {
   // Simulate the macOS code path: enumerate emits CreationDate null, no estimate.
   const rows = [{
-    ProcessId: process.pid,
+    ProcessId: 2147483646, // above Linux pid_max: no /proc entry, so no start time to read
     ParentProcessId: process.ppid || 1,
     Name: 'claude',
     CommandLine: 'claude',
