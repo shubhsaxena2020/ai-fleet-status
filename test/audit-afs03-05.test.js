@@ -97,7 +97,9 @@ describe('AFS-04: session identity must not collapse two Unix invocations sharin
     assert.equal(same1, same2, 'same fingerprint across polls keeps continuity (fp: path)');
   });
 
-  test('buildFleet keeps two distinct Unix invocations of the same PID as separate sessions', () => {
+  test('buildFleet keeps two distinct Unix invocations of the same PID as separate sessions', (t) => {
+    // PID 123 may really exist on the host; this case is about having no start time at all.
+    t.mock.method(require('../lib/enumerate'), 'getProcessStartTimeMs', () => null);
     // Unix macOS/Linux: no CreationDate => creationTime null. Model PID reuse across
     // two separate polls: PID 123 dies and is later reused by a *different* invocation
     // (different parent + argv). Each poll is a fresh process list.
